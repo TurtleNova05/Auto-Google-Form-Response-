@@ -52,7 +52,7 @@ from selenium.webdriver.support.ui import WebDriverWait
 
 # ---------------- Settings ----------------
 # Google Form to fill. Replace the URL below with your form's shareable URL.
-FORM_URL = "https://docs.google.com/forms/d/e/1FAIpQLSf1el8vte1Jq4eN0PNdy6SXNL7E-0geWKxIl_oPFvSnCcQR_A/viewform"
+FORM_URL = "YOUR_FORM_URL"
 
 EXCEL_FILE = "data.csv"   # CSV or XLSX data file, located next to main.py
 SHEET_NAME = None         # Worksheet for .xlsx (None = first sheet, or CSV)
