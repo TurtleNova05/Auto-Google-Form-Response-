@@ -1,312 +1,224 @@
-# Auto-Google-Form-Response-
+# Auto-Google-Form-Response
 
-# Google Form Auto-Filler — Generic Template
+A generic, reusable Google Form auto-filler. It reads responses from a CSV
+or XLSX file and submits them to any Google Form — one file row becomes one
+form submission.
 
-A reusable, generic Google Form auto-filler that works with **any** Google Form.
-It reads data from a CSV or XLSX file and fills the form accordingly — one row
-of the file becomes one form submission.
+It is not tied to any specific form. Clone the repository, add your own
+data file, set `FORM_URL`, and run it.
 
-This is **NOT** tied to any specific form or the sample files in this
-repository. Clone it, place your own CSV/XLSX data next to `main.py`, set
-`FORM_URL`, and use it out of the box.
+## Contents
 
-## Project structure
+- [Requirements](#requirements)
+- [Quick Start](#quick-start)
+- [Configuration](#configuration)
+- [Data Format](#data-format)
+- [Usage](#usage)
+- [Required and Optional Questions](#required-and-optional-questions)
+- [Error Handling](#error-handling)
+- [Project Structure](#project-structure)
+- [Development](#development)
+- [Troubleshooting](#troubleshooting)
+- [Limitations](#limitations)
 
-```
-main.py            # the auto-filler (all settings are at the top)
-data.csv           # sample data (replace with your own; headers must match your form)
-data.xlsx          # the same sample data as Excel (sheet "Responses")
-requirements.txt   # selenium, pandas, openpyxl
-test_main.py       # unit tests for the matching / required-field / dry-run logic
-```
+## Requirements
 
----
+- Python 3.10 or later
+- Google Chrome
+- Python packages listed in `requirements.txt`
+  (Selenium, pandas, openpyxl)
 
-## Setup
+## Quick Start
 
-1. Install Python 3.10+ and Google Chrome.
-
-2. Install the required Python packages:
-
-   ```bash
-   pip install -r requirements.txt
-   # equivalent to: pip install selenium pandas openpyxl
-   ```
-
-   `openpyxl` is only needed for `.xlsx` files; `selenium` drives Chrome
-   (Selenium Manager downloads the matching ChromeDriver automatically).
-
-3. Edit the **settings** at the top of `main.py`:
-
-   | Setting        | Meaning                                                                  |
-   |----------------|--------------------------------------------------------------------------|
-   | `FORM_URL`     | Your Google Form's shareable URL (required)                              |
-   | `EXCEL_FILE`   | Your CSV or XLSX file name/path (default `"data.csv"`)                 |
-   | `SHEET_NAME`   | Worksheet name for `.xlsx`; `None` = first sheet (ignored for CSV)   |
-   | `HEADLESS`     | `True` to run without showing a browser window                       |
-   | `PAUSE`        | Seconds to wait after page turns                                     |
-   | `MAX_PAGES`    | Safety cap on pages filled per row (default 10)                      |
-
----
-
-## CSV / XLSX Format
-
-The data file should have **one row per respondent**, with column headers
-matching Google Form question titles (or close enough to match after
-normalization).
-
-### Column headers (first row)
-
-- Each header should be the **question text** as it appears on your Google
-  Form. The script normalizes headers (lowercase, remove `*`, strip special
-  characters) before matching, so `Age Group`, `age group?` and `Age group *`
-  all match the same question. A fuzzy match (85% similarity) is tried if
-  there is no exact normalized match.
-- If a header genuinely cannot match, add an entry to `MANUAL_MAP` in
-  `main.py`: `{form question text: CSV column header}`.
-- An `S.No` / `Sno` first column is ignored automatically.
-
-Example header row:
-
-```
-Name of the respondent,Age Group,Do you own a two-wheeler,Preferred model
-```
-
-### Data values per row
-
-| Value type                  | How to write it                                                                 |
-|-----------------------------|---------------------------------------------------------------------------------|
-| Normal text answer          | Type the exact answer as it should appear on the form                          |
-| Multiple-choice / radio     | Type the **label text** of the option (e.g. `"Yes"`, `"Motorcycle(Bike)"`)     |
-| Checkbox (one)              | Type the label text of the desired option                                      |
-| Checkboxes (several)        | Join labels with `;` — e.g. `"Bike; Scooter"` (commas are CSV delimiters)     |
-| "Other:" write-in           | Prepend with `"Other: "` (e.g. `"Other: Ather"`)                               |
-| **Optional – no data**      | Write exactly `"N/A"`, `"no"`, or leave the cell **empty**                     |
-| **Required – no data**      | Must **not** be `"N/A"`, `"no"`, or empty — otherwise the row is skipped       |
-
-### The `"N/A"` / `"no"` convention for optional columns
-
-If a column is **not required** and a respondent has no data for it, write:
-
-```
-N/A     or     no
-```
-
-(case-insensitive; empty cells count the same way). The script skips that
-question gracefully, leaving the field blank/unselected.
-
-One nuance: on a **choice** question (radio/checkbox), `"no"` is matched
-against the form's options **first**. If the form has a `No` option (e.g.
-*"Do you own a two-wheeler?" → Yes/No*), `"no"` selects it — it is treated
-as "no data" only when no option matches. On **text** questions, `"no"`
-always means "no data" (write a longer answer such as `"No comments"` —
-which is not equal to `"no"` — if you meant it as literal text).
-
-Examples:
-
-```
-Do you prefer an electric two-wheeler?   N/A     (optional, no data → skipped)
-Do you currently own a two-wheeler?      no      (Yes/No question → clicks "No")
-Comments                                 no      (optional text → left blank)
-```
-
-### Required questions must have a value
-
-If a question is **required** (marked `*` on the Google Form, or listed in
-`REQUIRED_QUESTIONS` — see below), its CSV cell must contain a real answer
-(anything other than `"N/A"`, `"no"`, or empty, and for choice questions a
-label that exists on the form). If it doesn't, **that row is skipped once,
-with a logged reason, and execution moves to the next row.** The script
-never clicks Next/Submit for such a row, so it can never get stuck looping
-on Google's validation — see [Error Handling](#error-handling-safe-no-infinite-loops).
-
-### Full example CSV (two respondents)
-
-```
-Name of the respondent,Age Group,Do you own a two-wheeler,Preferred model,Comments
-Kavitha Devi,20-30,Yes,Motorcycle(Bike),Likes speed
-Priya Lakshmi,Above 50 years,no,N/A,No comments
-```
-
-Row 2 explained:
-
-- `no` for *"Do you own a two-wheeler?"* clicks the **No** radio option.
-- `N/A` for the optional *Preferred model* is treated as "no data" and skipped.
-- `No comments` is a real free-text entry (it is not equal to `"no"`).
-
-### Full example XLSX
-
-`data.xlsx` in this repo contains exactly the table above, on a sheet named
-`"Responses"`. To use your own `.xlsx`, set:
-
-```python
-EXCEL_FILE = "data.xlsx"
-SHEET_NAME = "Responses"   # or None for the first sheet
-```
-
----
-
-## Error Handling (Safe, No Infinite Loops)
-
-The script makes **at most one attempt per row and at most `MAX_PAGES`
-page-turns per row**. Every failure path logs the reason, marks the row as
-not submitted, and moves on:
-
-| Situation                                    | Script Behavior                                                                                  |
-|----------------------------------------------|--------------------------------------------------------------------------------------------------|
-| **Missing required field in CSV**            | Logs the question, marks the row not submitted, **does not click Next/Submit**, moves to the next row |
-| **Optional field has "N/A", "no", or empty** | Skips that question gracefully; the field stays blank/unselected                                 |
-| **Bad/missing file, bad sheet, wrong extension** | Exits immediately with a clear message (no browser is opened)                                |
-| **No CSV column matches a form question**    | Logs `"no column for question: …"` and skips the question; if that question is required, the row is skipped |
-| **Option label not found on the form**       | Logs the value and the form's actual options; if required, the row is skipped                    |
-| **Stale element reference**                  | Caught per-question, logged, and that question is skipped                                        |
-| **Next/Submit button missing**               | Logs it and abandons the row (no looping)                                                        |
-| **Page doesn't advance after Next**          | Logs `"stuck after Next"` and abandons the row                                                   |
-| **Submit clicked but no confirmation**       | Logs `"Submit clicked but no confirmation (a required question is probably empty)"` and moves on |
-| **More than `MAX_PAGES` pages**              | Logs it and abandons the row                                                                     |
-| **Dry run**                                  | Fills every page but never clicks Submit; prints what happened per row                           |
-
-**Key guarantee:** the script will **never** enter an infinite loop when a
-required field is missing. A row with missing required data is attempted
-once, logged, and skipped.
-
-Exit codes: `0` = everything submitted (or dry-run OK), `1` = at least one
-row failed / bad data file, `2` = bad command-line arguments or `FORM_URL`
-not set.
-
----
-
-## Usage
-
-### Dry run (safe check, no submission)
-
-Fills the form for N rows but does **not** press Submit. Use this first to
-verify your CSV/XLSX data and the form-filling behaviour:
-
-```bash
-python main.py --dry 1    # fill 1 row, don't submit
-python main.py --dry      # dry-run all rows
-```
-
-### Live submission
-
-```bash
-python main.py 1          # submit the first row
-python main.py 2          # submit the first 2 rows
-python main.py            # submit all rows
-```
-
-Start with `--dry 1`, then live `1`, then increase the count as confidence
-grows. After any test submissions, delete them in Google Forms:
-`Responses → ⋮ More actions → Delete all responses`.
-
----
-
-## Configuring Required vs Optional Questions
-
-By default the script detects required questions from the Google Form
-itself: Google Forms append `*` to required question titles, and those
-questions are treated as required.
-
-For fine-grained control, list **normalized** question titles (lowercase,
-punctuation/`*` removed) at the top of `main.py`:
-
-```python
-REQUIRED_QUESTIONS = {
-    "name of the respondent",
-    "email address",
-}
-
-OPTIONAL_QUESTIONS = {
-    "preferred model",
-    "comments",
-}
-```
-
-Resolution order for each question:
-
-1. In `REQUIRED_QUESTIONS` → **required** (wins over everything, including
-   `OPTIONAL_QUESTIONS`).
-2. Else in `OPTIONAL_QUESTIONS` → **optional** (wins over the form's `*` —
-   use this to make a `*` question optional for rows that legitimately
-   have no data).
-3. Else → fall back to the form: `*` means required, no `*` means optional.
-   (With both sets empty — the default — every question is decided this way.)
-
----
-
-## Cloning & Using from GitHub
-
-1. **Clone the repository:**
+1. Clone the repository and enter the project folder:
 
    ```bash
    git clone <repository-url>
    cd Auto-Google-Form-Response-
+   ```
+
+2. Install the dependencies:
+
+   ```bash
    pip install -r requirements.txt
    ```
 
-2. **Place your data file** (CSV or XLSX) in the same folder as `main.py`.
-   - Headers must match your form's question titles (after normalization).
-   - Use `"N/A"` / `"no"` / empty for optional columns with no data.
-   - Required columns must have real values on every row you submit.
-   - Don't commit real respondent data to Git — consider a `.gitignore`
-     entry for your personal data file.
+3. Add your data file (CSV or XLSX) next to `main.py`. See
+   [Data Format](#data-format) for the required layout.
 
-3. **Edit `main.py`** (as needed): set `FORM_URL`, `EXCEL_FILE`,
-   `SHEET_NAME`, `HEADLESS`, `PAUSE`; optionally fill `REQUIRED_QUESTIONS`
-   / `OPTIONAL_QUESTIONS` / `MANUAL_MAP`.
+4. Open `main.py` and set `FORM_URL` to your form's shareable URL.
+   Adjust the other settings as needed — see
+   [Configuration](#configuration).
 
-4. **Test with a dry run:**
+5. Verify the setup with a dry run (nothing is submitted):
 
    ```bash
    python main.py --dry 1
    ```
 
-   Check the per-row log lines: questions matched, `N/A`/`no` handling,
-   required fields present, and (in dry mode) that the final page is
-   reached without Submit being pressed.
+6. Submit for real, starting with one row:
 
-5. **Submit live:** `python main.py 1`, then `python main.py` when confident.
+   ```bash
+   python main.py 1
+   ```
 
----
+   Then run without a number to process all rows.
 
-## Tests
+## Configuration
 
-The matching/required/dry-run logic is covered by unit tests that use fake
-form elements (no browser, no network):
+All settings are at the top of `main.py`:
+
+| Setting      | Default     | Description                                      |
+|--------------|-------------|--------------------------------------------------|
+| `FORM_URL`   | —           | Shareable URL of your Google Form (required)     |
+| `EXCEL_FILE` | `data.csv`  | CSV or XLSX data file                            |
+| `SHEET_NAME` | `None`      | Worksheet for `.xlsx`; `None` = first sheet      |
+| `HEADLESS`   | `False`     | `True` hides the browser window                  |
+| `PAUSE`      | `0.8`       | Seconds to wait after each page turn             |
+| `MAX_PAGES`  | `10`        | Maximum pages filled per row (safety limit)     |
+
+## Data Format
+
+One row per respondent. The first row contains the column headers; every
+following row is one submission.
+
+### Headers
+
+Use your form's exact question text as each header. Matching is
+forgiving — headers and questions are normalized (lowercase, `*` and
+punctuation removed) before comparison, with a fuzzy match as a fallback.
+If a header still cannot be matched, map it explicitly:
+
+```python
+MANUAL_MAP = {"Age": "Age Group"}   # form question -> CSV column
+```
+
+An `S.No` / `Sno` first column is ignored automatically.
+
+### Values
+
+| Field type             | Value to write                                              |
+|------------------------|-------------------------------------------------------------|
+| Text                   | The answer exactly as it should appear                     |
+| Multiple choice        | The option label, e.g. `Yes`, `Motorcycle(Bike)`           |
+| Checkboxes (several)   | Labels joined with `;`, e.g. `Bike; Scooter`               |
+| "Other:" write-in      | `Other: ` plus the text, e.g. `Other: Ather`               |
+| Optional, no data      | `N/A`, `no`, or an empty cell                              |
+| Required, no data      | Not allowed — the row is skipped (see below)               |
+
+> **Note on `no`:** on choice questions, `no` first matches a real `No`
+> option if the form has one (e.g. Yes/No questions). It only means
+> "no data" when no option matches. On text questions, `no` always
+> means "no data" — write `No comments` for a literal text answer.
+
+### Example
+
+`data.csv` (also provided as `data.xlsx`, sheet `Responses`):
+
+```csv
+Name of the respondent,Age Group,Do you own a two-wheeler,Preferred model,Comments
+Kavitha Devi,20-30,Yes,Motorcycle(Bike),Likes speed
+Priya Lakshmi,Above 50 years,no,N/A,No comments
+```
+
+In row 2, `no` selects the **No** option, `N/A` leaves the optional
+*Preferred model* blank, and `No comments` is entered as text.
+
+For XLSX, set `EXCEL_FILE = "data.xlsx"` and `SHEET_NAME = "Responses"`.
+
+## Usage
+
+```bash
+python main.py --dry 1   # fill 1 row, do not submit
+python main.py --dry     # dry-run all rows
+python main.py 1         # submit 1 row
+python main.py           # submit all rows
+```
+
+Always dry-run first with a new form or data file. Delete any test
+submissions afterwards in Google Forms under
+`Responses → ⋮ More actions → Delete all responses`.
+
+## Required and Optional Questions
+
+Required questions are detected from the form itself: Google Forms marks
+them with `*`. To override this per question, list normalized titles
+(lowercase, punctuation removed) in `main.py`:
+
+```python
+REQUIRED_QUESTIONS = {"name of the respondent", "email address"}
+OPTIONAL_QUESTIONS = {"preferred model", "comments"}
+```
+
+Precedence, in order:
+
+1. Listed in `REQUIRED_QUESTIONS` → required.
+2. Listed in `OPTIONAL_QUESTIONS` → optional (even if the form shows `*`).
+3. Listed in neither → the form decides (`*` = required).
+
+If a required question has no value (`N/A` / `no` / empty / no matching
+column or option), that row is logged with the reason and skipped. The
+script never clicks Next or Submit for such a row, so it cannot stall or
+loop on form validation.
+
+## Error Handling
+
+Each row gets exactly one attempt:
+
+- **Missing required data** — row logged and skipped; the next row runs.
+- **Optional `N/A` / `no` / empty** — question left blank, processing continues.
+- **Missing or unreadable data file** — exits immediately with a clear
+  message; no browser is opened.
+- **No matching column or option** — logged with the form's actual options.
+- **Page does not advance, button missing, or no confirmation after
+  Submit** — logged; the row is abandoned.
+
+Exit codes: `0` success, `1` at least one row failed or bad data file,
+`2` invalid arguments or missing `FORM_URL`.
+
+## Project Structure
+
+```
+main.py            Auto-filler (configuration at the top of the file)
+data.csv           Sample data — replace with your own
+data.xlsx          Same sample data in Excel (sheet "Responses")
+requirements.txt   Python dependencies
+test_main.py       Unit tests (no browser required)
+```
+
+## Development
+
+Run the unit tests with:
 
 ```bash
 python -m unittest test_main -v
 ```
 
+The tests cover header matching, required/optional resolution, the
+`N/A`/`no` convention, "Other:" write-ins, multi-select checkboxes,
+dry-run behaviour, and missing-required row abandonment.
+
 ## Troubleshooting
 
-- **`Data file not found`** — check `EXCEL_FILE` spelling and that the file
-  sits next to `main.py` (paths relative to where you run the command work too).
-- **`Could not start Chrome`** — install Google Chrome; on first run
-  Selenium Manager downloads the matching ChromeDriver (needs internet once).
-- **Many `"no column for question"` warnings** — your headers don't match
-  the form's question text. Copy the exact question titles, or use
-  `MANUAL_MAP`. Run `--dry 1` and compare warning titles against your header row.
-- **`option not found`** warnings — the cell value isn't one of the form's
-  option labels. The log prints the form's actual options; copy them exactly
-  (for checkboxes with several answers, separate labels with `;`).
-- **Rows stuck after Next / Submit with no confirmation** — a required
-  question is empty or invalid for that row; the log names it. Fix the CSV
-  cell (or mark the question optional via `OPTIONAL_QUESTIONS` if `N/A` is
-  legitimate for it).
+- **"Data file not found"** — check `EXCEL_FILE` and that the file sits
+  next to `main.py`.
+- **"Could not start Chrome"** — install Google Chrome. Selenium Manager
+  downloads the matching driver on first run (internet required once).
+- **Repeated "no column for question" warnings** — headers do not match
+  the form's question text. Copy the exact titles, or use `MANUAL_MAP`.
+- **"option not found" warnings** — the cell value is not one of the
+  form's option labels. The log prints the valid options; copy them
+  exactly (separate multiple checkbox labels with `;`).
+- **Row stuck after Next / no confirmation after Submit** — a required
+  question is empty or invalid for that row; the log names it. Fix the
+  cell, or mark the question optional if `N/A` is legitimate for it.
 
-## Notes & Limitations
+## Limitations
 
-- Supported question types: multiple choice (radio, incl. scales with radio
-  options), checkboxes (single or `;`-separated multiples), short-answer and
-  paragraph text, and the "Other:" write-in.
-- Not supported: dropdowns, date/time pickers, file uploads, linear-scale
-  widgets rendered differently, email-verification/CAPTCHA flows, and
-  branching logic beyond page navigation. Forms with custom HTML may need
-  `MANUAL_MAP` or selector tweaks.
-- Forms longer than `MAX_PAGES` (default 10) pages are aborted per row with
-  a clear log line — raise `MAX_PAGES` if your form is longer.
-- Always test with `--dry` first, especially on a new form or data file.
-- Filling forms programmatically may violate a form owner's expectations —
-  only submit responses you are authorised to submit.
+- Supported: multiple choice, checkboxes, short and paragraph text, and
+  "Other:" write-ins.
+- Not supported: dropdowns, date/time pickers, file uploads, CAPTCHA or
+  email-verification flows, and branching beyond page navigation.
+- Forms with more than `MAX_PAGES` pages are aborted per row; raise
+  `MAX_PAGES` if your form is longer.
+- Only submit responses you are authorised to submit.
