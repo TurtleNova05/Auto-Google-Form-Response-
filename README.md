@@ -1,4 +1,4 @@
-# Auto-Google-Form-Response
+# Auto-Google-Form-Response-Generator
 
 A generic, reusable Google Form auto-filler. It reads responses from a CSV
 or XLSX file and submits them to any Google Form — one file row becomes one
