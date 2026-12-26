@@ -50,18 +50,18 @@ from selenium.webdriver.common.by import By
 from selenium.webdriver.support import expected_conditions as EC
 from selenium.webdriver.support.ui import WebDriverWait
 
-# ---------------- SETTINGS ----------------
-# TODO: replace with YOUR Google Form's shareable URL.
+# ---------------- Settings ----------------
+# Google Form to fill. Replace the URL below with your form's shareable URL.
 FORM_URL = "https://docs.google.com/forms/d/e/1FAIpQLSf1el8vte1Jq4eN0PNdy6SXNL7E-0geWKxIl_oPFvSnCcQR_A/viewform"
 
-EXCEL_FILE = "data.csv"   # your CSV or XLSX file, in the same folder as main.py
-SHEET_NAME = None         # worksheet name for .xlsx (None = first sheet / CSV)
+EXCEL_FILE = "data.csv"   # CSV or XLSX data file, located next to main.py
+SHEET_NAME = None         # Worksheet for .xlsx (None = first sheet, or CSV)
 HEADLESS = False          # True = run without showing the browser window
-PAUSE = 0.8               # seconds to wait after page turns
-MAX_PAGES = 10            # safety cap: max pages filled per row
+PAUSE = 0.8               # Seconds to wait after each page turn
+MAX_PAGES = 10            # Maximum pages filled per row (safety limit)
 
-# Optional explicit required/optional control, using NORMALIZED question
-# titles (lowercase, punctuation removed - see norm() below).
+# Optional explicit required/optional control, using normalized question
+# titles (lowercase, punctuation removed; see norm() below):
 #   * in REQUIRED_QUESTIONS  -> always required
 #   * in OPTIONAL_QUESTIONS  -> always optional (even if the form has '*')
 #   * in neither             -> fall back to the form itself ('*' = required)
