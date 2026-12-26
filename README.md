@@ -1,5 +1,3 @@
-# Auto-Google-Form-Response-
-
 # Google Form Auto-Filler — Generic Template
 
 A reusable, generic Google Form auto-filler that works with **any** Google Form.
